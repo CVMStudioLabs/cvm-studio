@@ -1,0 +1,31 @@
+name: Independent Studio client
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        sdk: [v0.1.0, '181ff302740126300d06e7568b1b1df1e401e5b3']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: CVMStudioLabs/cvm
+          ref: ${{ matrix.sdk }}
+          path: sdk
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth python3-tk
+      - run: cmake -S sdk -B sdk/build -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build sdk/build --parallel 4
+      - run: cmake --install sdk/build --prefix "$PWD/build/sdk"
+      - run: /usr/bin/python3 src/cvmstudio.py --sdk build/sdk --capabilities
+      - run: xvfb-run -a /usr/bin/python3 src/cvmstudio.py --sdk build/sdk --self-test
+      - if: matrix.sdk != 'v0.1.0'
+        run: /usr/bin/python3 tests/studio/sdk.py build/sdk
