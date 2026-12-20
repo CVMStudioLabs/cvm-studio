@@ -26,6 +26,7 @@ jobs:
       - run: cmake --build sdk/build --parallel 4
       - run: cmake --install sdk/build --prefix "$PWD/build/sdk"
       - run: /usr/bin/python3 src/cvmstudio.py --sdk build/sdk --capabilities
+      - run: /usr/bin/python3 tests/studio/settings_paths.py build/sdk
       - run: xvfb-run -a /usr/bin/python3 src/cvmstudio.py --sdk build/sdk --self-test
       - if: matrix.sdk != 'v0.1.0'
         run: /usr/bin/python3 tests/studio/sdk.py build/sdk
