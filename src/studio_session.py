@@ -355,7 +355,7 @@ class Session(Documents):
         if 'libraries' in json.loads(self.manifest.saved).get('build', {}) and 'libraries' not in build:
             build['libraries'] = plan.libraries
         settings['build'] = build
-        require(not self.local.parent.is_symlink(), 'Choose a regular .cvmbench directory')
+        require(not self.local.parent.is_symlink(), 'Choose a regular .cvmstudio directory')
         save_json(self.local, settings)
         self.original_settings = self.settings_bytes()
         self.data, self.plan = data, plan

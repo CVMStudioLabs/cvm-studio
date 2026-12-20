@@ -93,18 +93,37 @@ def catalog(root):
     return entries
 
 
+def settings_directory(parent, prefix=''):
+    """Move the old directory once, keeping existing Studio settings authoritative."""
+    current = parent/(prefix + 'cvmstudio')
+    if current.exists() or current.is_symlink():
+        return current
+    legacy = parent/(prefix + 'cvmbench')
+    if legacy.is_dir() and not legacy.is_symlink():
+        try:
+            legacy.rename(current)
+        except OSError as error:
+            # Another Studio process may have completed the migration.
+            if not current.is_dir() or current.is_symlink():
+                raise OSError(f'Could not move {legacy} to {current}. '
+                              f'Check directory permissions. {error}') from error
+    return current
+
+
 def user_directory():
     if sys.platform == 'win32':
-        return Path(os.environ.get('APPDATA') or Path.home()/'AppData/Roaming')/'cvmbench'
-    if sys.platform == 'darwin':
-        return Path.home()/'Library/Application Support/cvmbench'
-    return Path.home()/'.config/cvmbench'
+        parent = Path(os.environ.get('APPDATA') or Path.home()/'AppData/Roaming')
+    elif sys.platform == 'darwin':
+        parent = Path.home()/'Library/Application Support'
+    else:
+        parent = Path.home()/'.config'
+    return settings_directory(parent)
 
 
 def local_settings(path):
     # Arbitrary manifest names can share a directory with project.json.
     name = 'settings.json' if path.name == 'project.json' else path.name + '.settings.json'
-    return path.parent/'.cvmbench'/name
+    return settings_directory(path.parent, '.')/name
 
 
 def read_settings(path):
