@@ -57,12 +57,6 @@ class Inspector:
         action('Memory…', lambda: self.ask('mem', 'Offset and byte count', '0 32'))
         for name, command in [('Registers', 'regs'), ('Disassemble', 'disasm'), ('Globals', 'globals')]:
             action(name, lambda cmd=command: app.send(cmd))
-        self.tab = None
-        app.logs.bind('<<NotebookTabChanged>>', self.selected)
-
-    def selected(self, event):
-        self.tab = next((key for key, box in self.boxes.items()
-                         if str(box) == self.app.logs.select()), None)
 
     def clear(self):
         for box in self.boxes.values():

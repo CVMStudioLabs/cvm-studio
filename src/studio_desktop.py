@@ -1177,7 +1177,7 @@ class Desktop(FileCommands):
             editor.text.configure(state='disabled')
         self.step_focus = False
         self.exit_status = None
-        self.install_points = action == 'debug'
+        self.first_debug_stop = action == 'debug'
         self.active_points = {}
         data = self.stdin.get('1.0', 'end-1c').encode() if context.plan.desktop else b''
         if action == 'debug' and not context.plan.desktop:
@@ -1343,7 +1343,7 @@ class Desktop(FileCommands):
                 table.delete(*table.get_children())
                 self.inspector.clear()
                 self.active_points.clear()
-                if self.install_points:
+                if self.first_debug_stop:
                     self.pc_locations = {pc: location for location, sites in self.job.sites.items()
                                          for pc in sites.values()}
                 self.point_locations = []
@@ -1360,7 +1360,10 @@ class Desktop(FileCommands):
                     self.inspector.resume()
                     continue
                 self.inspector.pause()
-                self.output_mode(debugging=True)
+                # Later stops refresh the data without changing the user's output tab.
+                if self.first_debug_stop:
+                    self.output_mode(debugging=True)
+                    self.logs.select(self.views['Debugger'])
                 self.labels()
                 self.values.delete(0, 'end')
                 for local in self.locals:
@@ -1368,12 +1371,9 @@ class Desktop(FileCommands):
                 self.status.set('%s   /   PC %s   /   Enter a debugger command below' %
                                 (value.capitalize(), self.pc))
                 self.log('Build', self.job.session.build, True)
-                if self.logs.select() != str(self.instruments.table):
-                    self.logs.select(self.inspector.boxes.get(self.inspector.tab, self.views['Debugger']))
                 self.controls()
                 self.sync_points()
                 if value == 'halted' and self.exit_status is not None:
-                    self.logs.select(self.views['Console'])
                     self.status.set('Program finished · exit code %d · Restart or Stop' % self.exit_status)
                 if self.pending:
                     self.send(self.pending.pop(0))
@@ -1399,7 +1399,7 @@ class Desktop(FileCommands):
             for row in sorted(buf.points):
                 sites = self.job.sites.get((buf.path, row), {})
                 pc = next(iter(sites.values())) if len(sites) == 1 else None
-                if self.install_points and pc:
+                if self.first_debug_stop and pc:
                     self.pending.append('break ' + pc)
                 state = self.active_points.get(pc, 'rejected')
                 if state == 'rejected':
@@ -1408,7 +1408,7 @@ class Desktop(FileCommands):
                     editor.states[row] = state if not self.pending else 'requested'
             if editor:
                 editor.lines()
-        self.install_points = False
+        self.first_debug_stop = False
         if rejected and not self.pending:
             self.status.set('Saved breakpoints inactive this session: ' + ', '.join(rejected))
 
