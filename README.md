@@ -30,3 +30,16 @@ The first command uses a display and covers C execution, debugging and simulatio
 Make IDE changes here and link an SDK integration PR when updating the bundled snapshot. The SDK retains its offline copy so building an installer requires only one checkout. The initial import is from [SDK commit 181ff30](https://github.com/CVMStudioLabs/cvm/tree/181ff302740126300d06e7568b1b1df1e401e5b3). Keep shared project loading and the Windows compiler bridge compatible with the SDK.
 
 [User manual](https://github.com/CVMStudioLabs/cvm/blob/master/docs/studio.md) · [MIT license](LICENSE)
+
+## Hosted monitor
+
+With an SDK that includes cvmmon, choose **Build → Hosted monitor**.
+Open the Pico 2 thermometer first to select its OLED address. Choose
+**Build & run** for a fresh installation, or **Build & debug** to start
+paused. Use **Run** and **Debug** for an existing slot. The window displays
+the simulated flash path, guest console and machine state. The peer uses
+fixed simulated inputs. This workflow does not communicate over USB.
+
+Test with `xvfb-run -a python3 tests/studio/monitor.py build/sdk` on Linux
+or run the same Python test directly with a display. Older SDKs still
+support normal builds and debugging without cvmmon.
