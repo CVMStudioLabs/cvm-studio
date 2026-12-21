@@ -1,21 +1,22 @@
-"""Hosted Pico 2 monitor. Only the Tk thread owns widgets and editor state."""
+"""Hosted or USB Pico 2 monitor. Only the Tk thread owns widgets and editor state."""
 import codecs
 import queue
 import re
 import threading
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from cvmproject import BIN, user_directory
 from studio_monitor_client import Client, MonitorError
 
 
-def serve(commands, results, flash, oled):
+def serve(commands, results, flash, oled, port=None):
     """Serialize transfers, execution and console polling on a single connection."""
     try:
-        flash.parent.mkdir(parents=True, exist_ok=True)
-        with Client(BIN, flash, oled=oled) as client:
+        if not port:
+            flash.parent.mkdir(parents=True, exist_ok=True)
+        with Client(BIN, flash, oled=oled, port=port) as client:
             while True:
                 item = commands.get()
                 if item is None:
@@ -23,7 +24,7 @@ def serve(commands, results, flash, oled):
                 op, args, image = item
                 try:
                     if image:
-                        client.upload(image, args[0])
+                        client.upload(image, args[0], ram=args[0] == "-")
                     text = client.request(op, *args) if op else ""
                     status = client.request("STATUS")
                     output = bytearray()
@@ -35,29 +36,41 @@ def serve(commands, results, flash, oled):
                     directory = client.request("DIR").splitlines()[:-1]
                     results.put((text, status, output, directory))
                 except MonitorError as exc:
-                    if client.process.stdin.closed:
+                    if client.closed:
                         raise
                     results.put(str(exc))
     except (MonitorError, OSError) as exc:
         results.put(("Disconnected. " + str(exc),))
 
 
-def show(app):
-    """Raise the existing peer or connect to the local SDK in recovery mode."""
+def show(app, usb=False):
+    """Require explicit device selection before opening a physical monitor."""
     window = getattr(app, "monitor", None)
     if window and window.winfo_exists():
         window.lift()
+        if bool(window.port) != usb:
+            messagebox.showinfo("Monitor", "Close the current monitor before switching targets.",
+                                parent=window)
         return
-    app.monitor = MonitorWindow(app)
+    port = None
+    if usb:
+        port = simpledialog.askstring("Pico 2 USB monitor",
+                                      "Serial port (e.g. /dev/ttyACM0, /dev/cu.usbmodem… or COM4)",
+                                      parent=app.root)
+        if not port or not port.strip():
+            return
+        port = port.strip()
+    app.monitor = MonitorWindow(app, port)
 
 
 class MonitorWindow(tk.Toplevel):
     """Build and deploy the current program, or operate existing slots."""
 
-    def __init__(self, app):
+    def __init__(self, app, port=None):
         super().__init__(app.root)
         self.app = app
-        self.title("Hosted monitor · Pico 2 simulator")
+        self.port = port
+        self.title("Pico 2 USB monitor" if port else "Hosted monitor · Pico 2 simulator")
         self.transient(app.root)
         self.commands, self.results = queue.Queue(), queue.Queue()
         self.busy = self.closed = self.playing = False
@@ -65,16 +78,22 @@ class MonitorWindow(tk.Toplevel):
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.flash = user_directory() / "monitor.flash"
         plan = app.session.plan if app.session else None
-        self.oled = 0x3d if plan and "--ssd1306=0x3d" in plan.options else 0x3c
+        self.oled = 0x3d if not self.port and plan and "--ssd1306=0x3d" in plan.options else 0x3c
         name = plan.sources[0].stem if plan else "app"
         self.name = tk.StringVar(self, re.sub("[^A-Za-z0-9_-]", "_", name)[:31])
         self.state_text = tk.StringVar(self, "Connecting…")
         self.buttons = {}
         box = ttk.Frame(self, padding=12)
         box.pack(fill="both", expand=True)
-        ttk.Label(box, text="Hosted Pico 2   ·   TMP102 at 25 °C   ·   SSD1306 at 0x%02x" %
-                  self.oled).pack(anchor="w")
-        ttk.Label(box, text=str(self.flash)).pack(anchor="w", pady=(0, 8))
+        self.ram = tk.BooleanVar(self, bool(port))
+        if port:
+            ttk.Label(box, text="Physical Pico 2   ·   Cortex-M33   ·   " + port).pack(anchor="w")
+            ttk.Checkbutton(box, variable=self.ram,
+                            text="Build into RAM only (uncheck to install in flash)").pack(anchor="w")
+        else:
+            ttk.Label(box, text="Hosted Pico 2   ·   TMP102 at 25 °C   ·   SSD1306 at 0x%02x" %
+                      self.oled).pack(anchor="w")
+            ttk.Label(box, text=str(self.flash)).pack(anchor="w", pady=(0, 8))
         row = ttk.Frame(box)
         row.pack(fill="x")
         ttk.Label(row, text="Application").pack(side="left")
@@ -103,7 +122,7 @@ class MonitorWindow(tk.Toplevel):
         ttk.Label(box, text="Try STATUS, BREAK 12, REGS or INPUT 410a. Close to disconnect.").pack(anchor="w")
         self.bind("<Destroy>", self.disconnect)
         threading.Thread(target=serve, args=(self.commands, self.results, self.flash,
-                                             self.oled), daemon=True).start()
+                                             self.oled, port), daemon=True).start()
         self.submit("INFO")
         self.after(40, self.poll)
 
@@ -133,15 +152,15 @@ class MonitorWindow(tk.Toplevel):
         if self.busy or self.app.job or self.playing:
             self.state_text.set("Stop the guest and wait for the current job first.")
             return
-        name = self.name.get()
-        if not re.fullmatch("[a-zA-Z0-9_-]{1,31}", name) or name == "-":
+        name = "-" if self.ram.get() else self.name.get()
+        if not self.ram.get() and (not re.fullmatch("[a-zA-Z0-9_-]{1,31}", name) or name == "-"):
             self.state_text.set("Choose a simple application name (1–31 letters, digits, _ or -).")
             return
         plan = self.app.session.plan if self.app.session else None
-        if plan and "--ssd1306=0x3d" in plan.options and self.oled != 0x3d:
+        if not self.port and plan and "--ssd1306=0x3d" in plan.options and self.oled != 0x3d:
             self.state_text.set("Reopen the monitor to use this project’s OLED address.")
             return
-        if plan and "--ssd1306" in plan.options and self.oled != 0x3c:
+        if not self.port and plan and "--ssd1306" in plan.options and self.oled != 0x3c:
             self.state_text.set("Reopen the monitor to use this project’s OLED address.")
             return
         if name in self.names.cget("values") and not messagebox.askyesno(
