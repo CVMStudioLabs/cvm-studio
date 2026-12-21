@@ -10,6 +10,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter import font as tkfont
 
 import studio_help
+import studio_monitor
 import studio_tabs
 from studio_explorer import Explorer
 from studio_layout import Layout
@@ -289,6 +290,7 @@ class Desktop(FileCommands):
         for name in ('Run', 'Stop'):
             command(build, name, self.buttons[name].invoke, keys[name])
         command(build, 'Run current file', lambda: self.start('run', current=True))
+        command(build, 'Hosted monitor…', lambda: studio_monitor.show(self))
         build.add_separator()
         command(build, 'Next diagnostic', self.next_error, keys['Next error'])
         command(build, 'Previous diagnostic', lambda: self.next_error(direction=-1), 'Shift+F8')
@@ -1417,6 +1419,7 @@ class Desktop(FileCommands):
         self.inspector.pause()
         self.live = False
         action = self.job.action
+        monitor_done = getattr(self.job, "monitor_done", None)
         s = self.job.session
         self.job = None
         self.panes.enter('edit')
@@ -1436,6 +1439,8 @@ class Desktop(FileCommands):
             message = 'Program finished successfully' if code == '0' else 'Program finished'
             status = message + ' · exit code ' + code
         self.status.set(status)
+        if monitor_done and not self.closing:
+            monitor_done(s.artifact if status == "Build passed" else None)
         if self.editors and (action == 'debug' or self.root.focus_get() == self.entry):
             self.editors[self.tabs.index('current')].text.focus_set()
         if s is not self.session:

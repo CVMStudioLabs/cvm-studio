@@ -100,6 +100,8 @@ def install(app, primary, mod):
                     enabled = not idle
                 if item == 'Target':
                     enabled = idle and project
+                if item == 'Hosted monitor…':
+                    enabled = idle
                 if item == 'Run current file':
                     enabled = idle and source
                 if item.endswith('diagnostic'):
