@@ -1,4 +1,4 @@
-"""Exercise both hosted monitor deployment paths against a real SDK."""
+"""Exercise hosted deployment and optional USB loopback against a real SDK."""
 import os
 from pathlib import Path
 import sys
@@ -58,4 +58,34 @@ with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home, AP
     press("Stop")
     assert "second" in panel.slots.get()
     panel.destroy()
+    if len(sys.argv) > 2:
+        import pty
+        import subprocess
+        import tty
+        master, slave = pty.openpty()
+        tty.setraw(slave)
+        peer = subprocess.Popen([sys.argv[2]], stdin=master, stdout=master)
+        try:
+            with patch("studio_monitor.simpledialog.askstring", return_value=None):
+                app.menus["Build"].invoke("Pico 2 USB monitor…")
+                assert not app.monitor.winfo_exists()
+            with patch("studio_monitor.simpledialog.askstring", return_value=os.ttyname(slave)):
+                app.menus["Build"].invoke("Pico 2 USB monitor…")
+            panel = app.monitor
+            wait(lambda: not panel.busy)
+            assert "Cortex-M33" in output() and panel.ram.get(), output()
+            press("Build & run")
+            wait(lambda: "halted" in panel.state_text.get())
+            assert "25 C" in output() and "No applications" in panel.slots.get()
+            panel.ram.set(False)
+            panel.name.set("demo")
+            press("Build & debug")
+            assert "paused" in panel.state_text.get() and "demo" in panel.slots.get()
+            press("Stop")
+            panel.destroy()
+        finally:
+            peer.terminate()
+            peer.wait()
+            os.close(master)
+            os.close(slave)
     root.destroy()

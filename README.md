@@ -43,3 +43,20 @@ fixed simulated inputs. This workflow does not communicate over USB.
 Test with `xvfb-run -a python3 tests/studio/monitor.py build/sdk` on Linux
 or run the same Python test directly with a display. Older SDKs still
 support normal builds and debugging without cvmmon.
+
+## Pico 2 USB monitor
+
+Use **Build → Pico 2 USB monitor** with the [Cortex-M33 firmware and first
+boot guide](https://github.com/CVMStudioLabs/cvm/blob/master/docs/pico2.md).
+Specify a serial device explicitly. Linux and macOS use Python's standard
+library. For Windows source runs install pyserial 3.5. Use one terminal
+or Studio at a time.
+
+**Build & run** and **Build & debug** default to RAM. Uncheck the RAM option
+to install a named image persistently. Run, Debug, Verify, Autorun and Delete
+address installed names. Debug here steps VM instructions. Ordinary Studio
+debugging and simulation continue to run on the desktop. Begin with Blink
+on the bare board or oled_check with just the SSD1306.
+
+For a Linux loopback test, build the SDK test-binaries target, then pass
+the path to its bin/pico_peer as a second argument to tests/studio/monitor.py.

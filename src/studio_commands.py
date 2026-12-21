@@ -100,7 +100,7 @@ def install(app, primary, mod):
                     enabled = not idle
                 if item == 'Target':
                     enabled = idle and project
-                if item == 'Hosted monitor…':
+                if item in ('Hosted monitor…', 'Pico 2 USB monitor…'):
                     enabled = idle
                 if item == 'Run current file':
                     enabled = idle and source

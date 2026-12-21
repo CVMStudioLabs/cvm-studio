@@ -291,6 +291,7 @@ class Desktop(FileCommands):
             command(build, name, self.buttons[name].invoke, keys[name])
         command(build, 'Run current file', lambda: self.start('run', current=True))
         command(build, 'Hosted monitor…', lambda: studio_monitor.show(self))
+        command(build, 'Pico 2 USB monitor…', lambda: studio_monitor.show(self, usb=True))
         build.add_separator()
         command(build, 'Next diagnostic', self.next_error, keys['Next error'])
         command(build, 'Previous diagnostic', lambda: self.next_error(direction=-1), 'Shift+F8')
